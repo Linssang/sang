@@ -2594,6 +2594,7 @@ local function startLogic()
 end
 
 local function BuildHubUI()
+print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch total")
     local DashboardTab = Window:CreateHomeTab({
         Name = "Dashboard",
         Title = "Dashboard",
@@ -3368,7 +3369,7 @@ local function BuildHubUI()
     -- other street is legal. Groups show the price bonus per kawasan.
     -- Positions resolve live from StreetZones like the Streets buttons;
     -- Bring Cart toggle in Places applies here too.
-    local SubTabArea = TeleportTabbox:AddTab({ Name = "Area Jualan", Icon = "lucide:trending-up" })
+    local SubTabArea = TeleportTabbox:AddTab({ Name = "Area Jualan", Icon = "lucide:map-pin" })
     local areaOfStreet = {
         ["Jalan Raya"] = "Rawan", ["Gang Pasar"] = "Kota", ["Gang Jajan"] = "Kota",
         ["Gang Mawar"] = "Perumahan", ["Gang Melati"] = "Perumahan",
@@ -3423,7 +3424,7 @@ local function BuildHubUI()
     }
     local wisataBox = SubTabArea:AddDependencyGroupbox({
         Name        = "Wisata Aman +30%",
-        Icon        = "lucide:mountain",
+        Icon        = "lucide:map-pin",
         Collapsible = true,
         Collapsed   = false,
     })
@@ -3447,7 +3448,7 @@ local function BuildHubUI()
         if list and #list > 0 then
             local box = SubTabArea:AddDependencyGroupbox({
                 Name        = group.Name,
-                Icon        = group.Key == "Rawan" and "lucide:siren" or "lucide:shield-check",
+                Icon        = "lucide:route",
                 Collapsible = true,
                 Collapsed   = group.Key ~= "Kampung",
             })
