@@ -1352,7 +1352,7 @@ local function cookCycleMode(mode)
         end
         local firstStation = recipe.Stages and recipe.Stages[1] and recipe.Stages[1].Station
         stats.status = "Starting " .. recipe.DisplayName .. " x" .. tostring(batches) .. " batch"
-        logHist("COOK", label .. " mulai " .. recipe.DisplayName .. " x" .. tostring(batches) .. " batch")
+        logHist("COOK", label .. " mulai " .. recipe.DisplayName .. " x" .. tostring(batches) .. " batch (progres " .. tostring(stats.runBatches) .. "/" .. tostring(sliderBatches) .. ", MaxBatches dapur=" .. tostring(data.Production.MaxBatches) .. ")")
         if S.CookTeleport and firstStation then
             triggerStation(firstStation)
             task.wait(0.4)
@@ -1427,7 +1427,11 @@ local function cookCycleMode(mode)
         logHist("COOK", label .. " selesai " .. recipe.DisplayName .. " (total sesi " .. tostring(stats.cooked) .. ")")
         notify(label, stats.last)
         stats.status = "Idle"
-        if not S.CookRepeat then
+        stats.runBatches += stats.pendingBatches
+        stats.pendingBatches = 0
+        if not S.CookRepeat and stats.runBatches >= (isSauce and S.SauceBatches or S.CookBatches) then
+            stats.status = "Selesai " .. tostring(stats.runBatches) .. " batch"
+            logHist("COOK", label .. " " .. stats.status .. ", berhenti")
             setToggle(false)
         end
     end
