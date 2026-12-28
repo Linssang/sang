@@ -47,7 +47,7 @@ local S = {
     AutoCook = false,
     CookRecipe = "Pentol Original",
     CookBatches = 1,
-    CookRepeat = true,
+    CookRepeat = false, -- Batches = total to cook, then stop (Andre 2026-12-28)
     CookTarget = 0,
     CookScore = 92,
     CookTeleport = true,
@@ -124,8 +124,8 @@ local SauceByName = {}
 local BuyRecipeByName = {}
 local ItemVendor = {}
 local BuyStats = {status = "Idle", last = "Nothing yet", routeIndex = 0, route = {}, running = false, bought = 0, spent = 0}
-local CookStats = {cooked = 0, batches = 0, status = "Idle", last = "Nothing yet"}
-local SauceStats = {cooked = 0, batches = 0, status = "Idle", last = "Nothing yet"}
+local CookStats = {cooked = 0, batches = 0, runBatches = 0, pendingBatches = 0, status = "Idle", last = "Nothing yet"}
+local SauceStats = {cooked = 0, batches = 0, runBatches = 0, pendingBatches = 0, status = "Idle", last = "Nothing yet"}
 local FishStats = {caught = 0, status = "Idle", last = "Nothing yet"}
 local LoopStats = {phase = "Idle", status = "Idle", last = "Nothing yet", cycles = 0, active = 1}
 local FishEvent = nil
@@ -1188,6 +1188,7 @@ local function setAutoCookToggle(value)
     S.AutoCook = value
     setToggleObj(CookToggleObj, value)
     ToggleSyncing = false
+    if value then CookStats.runBatches = 0 end
     if value and S.AutoSauce then
         S.AutoSauce = false
         setToggleObj(SauceToggleObj, false)
@@ -1201,6 +1202,7 @@ local function setAutoSauceToggle(value)
     S.AutoSauce = value
     setToggleObj(SauceToggleObj, value)
     ToggleSyncing = false
+    if value then SauceStats.runBatches = 0 end
     if value and S.AutoCook then
         S.AutoCook = false
         setToggleObj(CookToggleObj, false)
@@ -1273,7 +1275,21 @@ local function cookCycleMode(mode)
             end
         end
         local sliderBatches = isSauce and S.SauceBatches or S.CookBatches
+        -- Batches = total batches to cook this run, then stop. Only the
+        -- explicit Repeat toggle cooks past that total. Auto Loop sets
+        -- Repeat + Stop At Stock itself, so it is unaffected.
+        if not S.CookRepeat and stats.runBatches >= sliderBatches then
+            stats.status = "Selesai " .. tostring(stats.runBatches) .. " batch " .. recipe.DisplayName
+            logHist("COOK", label .. " " .. stats.status .. ", berhenti")
+            notify(label, stats.status)
+            setToggle(false)
+            task.wait(1)
+            return
+        end
         local batches = math.clamp(sliderBatches, 1, data.Production.MaxBatches or 1)
+        if not S.CookRepeat then
+            batches = math.min(batches, sliderBatches - stats.runBatches)
+        end
         if RecipeStatus then
             local state, missing = RecipeStatus.Get(data, recipe, batches)
             if state ~= "Ready" then
@@ -1354,6 +1370,7 @@ local function cookCycleMode(mode)
             return
         end
         stats.batches += batches
+        stats.pendingBatches = batches
     end
     local recipe = isSauce and (SauceDefs and SauceDefs.Get(entry.Job.RecipeId))
         or (RecipeDefs and RecipeDefs.Get(entry.Job.RecipeId))
@@ -1381,7 +1398,11 @@ local function cookCycleMode(mode)
             logHist("COOK", label .. " selesai+ambil " .. recipe.DisplayName .. " (total sesi " .. tostring(stats.cooked) .. ")")
             notify(label, stats.last)
             stats.status = "Idle"
-            if not S.CookRepeat then
+            stats.runBatches += stats.pendingBatches
+            stats.pendingBatches = 0
+            if not S.CookRepeat and stats.runBatches >= (isSauce and S.SauceBatches or S.CookBatches) then
+                stats.status = "Selesai " .. tostring(stats.runBatches) .. " batch"
+                logHist("COOK", label .. " " .. stats.status .. ", berhenti")
                 setToggle(false)
             end
         else
@@ -2861,7 +2882,7 @@ local function BuildHubUI()
     })
 
     CookGroup:AddSlider({
-        Name     = "Batches Per Cook",
+        Name     = "Jumlah Batch (total dimasak)",
         Flag     = "PT_CookBatches",
         Min      = 1,
         Max      = 10,
@@ -2871,8 +2892,8 @@ local function BuildHubUI()
     })
 
     CookGroup:AddToggle({
-        Name     = "Repeat Until Ingredients Run Out",
-        Flag     = "PT_CookRepeat",
+        Name     = "Ulangi Terus Sampai Bahan Habis",
+        Flag     = "PT_CookRepeatTerus",
         Default  = S.CookRepeat,
         Callback = function(v) S.CookRepeat = v end,
     })
