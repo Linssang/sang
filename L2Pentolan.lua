@@ -3324,6 +3324,78 @@ local function BuildHubUI()
         })
     end
 
+    -- Area Jualan (2026-12-28, from BusinessDefinitions Areas/AreaBonus +
+    -- Config Patrol): only Jalan Raya is Restricted (patrolled); every
+    -- other street is legal. Groups show the price bonus per kawasan.
+    -- Positions resolve live from StreetZones like the Streets buttons;
+    -- Bring Cart toggle in Places applies here too.
+    local SubTabArea = TeleportTabbox:AddTab({ Name = "Area Jualan", Icon = "lucide:trending-up" })
+    local areaOfStreet = {
+        ["Jalan Raya"] = "Rawan", ["Gang Pasar"] = "Kota", ["Gang Jajan"] = "Kota",
+        ["Gang Mawar"] = "Perumahan", ["Gang Melati"] = "Perumahan",
+        ["Gang Kenanga"] = "Perumahan", ["Gang Dahlia"] = "Perumahan",
+        ["Gang Kebun"] = "Perumahan",
+        ["Lingkar Utara"] = "Lingkar", ["Lingkar Timur"] = "Lingkar",
+        ["Lingkar Selatan"] = "Lingkar", ["Lingkar Barat"] = "Lingkar",
+        ["Kampung Atas"] = "Kampung", ["Kampung Timur"] = "Kampung",
+        ["Kampung Sawah"] = "Kampung", ["Kampung Duku"] = "Kampung",
+        ["Dusun Utara"] = "Kampung", ["Dusun Selatan"] = "Kampung",
+        ["Gang Sawah"] = "Kampung", ["Jalan Kali"] = "Kampung",
+        ["Jalan Bukit"] = "Kampung",
+        ["Puncak Sari"] = "Wisata", ["Kebun Teh Puncak"] = "Wisata",
+        ["Kawah Biru"] = "Wisata", ["Ngarai Merah"] = "Wisata",
+        ["Bukit Karst"] = "Wisata", ["Bukit Savana"] = "Wisata",
+        ["Pantai Selatan"] = "Wisata", ["Terasering Selatan"] = "Wisata",
+        ["Hutan Pinus"] = "Wisata", ["Padang Merah"] = "Wisata",
+        ["Dataran Bunga"] = "Wisata", ["Dataran Sayur"] = "Wisata",
+    }
+    local areaGroups = {
+        {Key = "Wisata",    Name = "Wisata Aman +30%"},
+        {Key = "Kampung",   Name = "Kampung Aman +12%"},
+        {Key = "Lingkar",   Name = "Lingkar Aman +8%"},
+        {Key = "Perumahan", Name = "Perumahan Aman +5%"},
+        {Key = "Kota",      Name = "Kota Aman"},
+        {Key = "Lainnya",   Name = "Lainnya Aman"},
+        {Key = "Rawan",     Name = "Rawan Petugas"},
+    }
+    local streetsByArea = {}
+    for _, place in ipairs(streetPlaces) do
+        local key = areaOfStreet[place.Name] or "Lainnya"
+        streetsByArea[key] = streetsByArea[key] or {}
+        table.insert(streetsByArea[key], place)
+    end
+    for _, group in ipairs(areaGroups) do
+        local list = streetsByArea[group.Key]
+        if list and #list > 0 then
+            local box = SubTabArea:AddDependencyGroupbox({
+                Name        = group.Name,
+                Icon        = group.Key == "Rawan" and "lucide:siren" or "lucide:shield-check",
+                Collapsible = true,
+                Collapsed   = group.Key ~= "Kampung",
+            })
+            for _, place in ipairs(list) do
+                box:AddButton({
+                    Name     = group.Key == "Rawan" and (place.Name .. " (Patroli)") or place.Name,
+                    Callback = function() teleportButton(place) end,
+                })
+            end
+        end
+    end
+    if #lapakPlaces > 0 then
+        local lapakBox = SubTabArea:AddDependencyGroupbox({
+            Name        = "Lapak Aman +10% (Sewa)",
+            Icon        = "lucide:store",
+            Collapsible = true,
+            Collapsed   = true,
+        })
+        for _, place in ipairs(lapakPlaces) do
+            lapakBox:AddButton({
+                Name     = place.Name,
+                Callback = function() teleportButton(place) end,
+            })
+        end
+    end
+
     -- Vendor NPC list: each button teleports to the stand point in front of
     -- that vendor's "Belanja" prompt. Uses the same Bring Cart toggle above.
     local SubTabVendor = TeleportTabbox:AddTab({ Name = "Vendor", Icon = "lucide:store" })
