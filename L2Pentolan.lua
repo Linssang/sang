@@ -74,6 +74,7 @@ local S = {
     FishSpot = "Kolam Pancing",
     AutoLoop = false,
     LoopPlace = "", -- UI picks the first legal street when unset
+    LoopMode = "Rotasi 2 Menu", -- or "1 Menu" (Andre 2026-12-28)
     LoopRecipe = "Pentol Original",
     LoopBatches = 3,
     LoopRecipe2 = "Bakso Kuah",
@@ -2285,28 +2286,35 @@ local function loopController(gen)
     setToggleObj(BringCartToggleObj, false)
     setCookAutoBuy(true)
     LoopStats.cycles = 0
+    local singleMenu = S.LoopMode == "1 Menu"
     local recipe1 = loopEntry(1)
     local recipe2 = loopEntry(2)
-    if not recipe1 or not recipe2 then
-        stopLoop("Resep rotasi tidak ketemu: " .. tostring(S.LoopRecipe) .. " / " .. tostring(S.LoopRecipe2), true)
+    if not recipe1 or (not singleMenu and not recipe2) then
+        stopLoop("Resep loop tidak ketemu: " .. tostring(S.LoopRecipe) .. " / " .. tostring(S.LoopRecipe2), true)
         return
     end
     -- Start with whichever menu still has stock so nothing is wasted.
-    if loopStock(recipe1) > 0 then
+    -- 1 Menu mode always stays on Resep 1.
+    if singleMenu or loopStock(recipe1) > 0 then
         LoopStats.active = 1
     elseif loopStock(recipe2) > 0 then
         LoopStats.active = 2
     else
         LoopStats.active = 1
     end
-    logHist("LOOP", string.format("Mulai rotasi: tempat=%s | 1) %s (%s) x%d batch | 2) %s (%s) x%d batch | aktif=%d (Bring Cart dimatikan selama loop)",
-        tostring(S.LoopPlace), recipe1.DisplayName, loopTags(recipe1), S.LoopBatches,
-        recipe2.DisplayName, loopTags(recipe2), S.LoopBatches2, LoopStats.active))
-    if loopSameTags(recipe1, recipe2) then
+    if singleMenu then
+        logHist("LOOP", string.format("Mulai 1 menu: tempat=%s | %s (%s) x%d batch (Bring Cart dimatikan selama loop)",
+            tostring(S.LoopPlace), recipe1.DisplayName, loopTags(recipe1), S.LoopBatches))
+    else
+        logHist("LOOP", string.format("Mulai rotasi: tempat=%s | 1) %s (%s) x%d batch | 2) %s (%s) x%d batch | aktif=%d (Bring Cart dimatikan selama loop)",
+            tostring(S.LoopPlace), recipe1.DisplayName, loopTags(recipe1), S.LoopBatches,
+            recipe2.DisplayName, loopTags(recipe2), S.LoopBatches2, LoopStats.active))
+    end
+    if not singleMenu and loopSameTags(recipe1, recipe2) then
         logHist("LOOP", "PERINGATAN: kedua resep kategorinya sama (" .. loopTags(recipe1) .. "), rotasi kurang efektif melawan bosan")
         notify("Auto Loop", "Kedua resep kategorinya sama (" .. loopTags(recipe1) .. "), rotasi kurang efektif")
     end
-    notify("Auto Loop", "Mulai rotasi " .. recipe1.DisplayName .. " <-> " .. recipe2.DisplayName .. " di " .. tostring(S.LoopPlace))
+    notify("Auto Loop", singleMenu and ("Mulai 1 menu " .. recipe1.DisplayName .. " di " .. tostring(S.LoopPlace)) or ("Mulai rotasi " .. recipe1.DisplayName .. " <-> " .. recipe2.DisplayName .. " di " .. tostring(S.LoopPlace)))
     while loopAlive(gen) do
         local recipe, batches = loopEntry(LoopStats.active)
         if not recipe then
@@ -2322,7 +2330,7 @@ local function loopController(gen)
             -- Selling phase returns true only when this menu is gone;
             -- then the other menu takes the next cycle.
             if not loopSellingPhase(gen, recipe) then return end
-            LoopStats.active = LoopStats.active == 1 and 2 or 1
+            if not singleMenu then LoopStats.active = LoopStats.active == 1 and 2 or 1 end
         else
             if not loopProductionPhase(gen, recipe, batches) then return end
         end
@@ -2742,7 +2750,8 @@ local function BuildHubUI()
             local recipe1 = loopEntry(1)
             local recipe2 = loopEntry(2)
             table.insert(rows, { Text = "Rotasi 1", Value = S.LoopRecipe .. " (" .. loopTags(recipe1) .. ") x" .. tostring(S.LoopBatches) .. " batch (hasil " .. tostring((recipe1 and recipe1.OutputQuantity or 0) * S.LoopBatches) .. ")", Tone = LoopStats.active == 1 and "Success" or "Muted" })
-            table.insert(rows, { Text = "Rotasi 2", Value = S.LoopRecipe2 .. " (" .. loopTags(recipe2) .. ") x" .. tostring(S.LoopBatches2) .. " batch (hasil " .. tostring((recipe2 and recipe2.OutputQuantity or 0) * S.LoopBatches2) .. ")", Tone = LoopStats.active == 2 and "Success" or "Muted" })
+            table.insert(rows, { Text = "Mode Menu", Value = S.LoopMode, Tone = "Accent" })
+            if S.LoopMode ~= "1 Menu" then table.insert(rows, { Text = "Rotasi 2", Value = S.LoopRecipe2 .. " (" .. loopTags(recipe2) .. ") x" .. tostring(S.LoopBatches2) .. " batch (hasil " .. tostring((recipe2 and recipe2.OutputQuantity or 0) * S.LoopBatches2) .. ")", Tone = LoopStats.active == 2 and "Success" or "Muted" }) end
             table.insert(rows, { Text = "Stok Tas+Gerobak", Value = tostring(stock) .. " (gerobak " .. tostring(inCart) .. ")", Tone = stock > 0 and "Success" or "Accent" })
             table.insert(rows, { Text = "Siklus Produksi", Value = tostring(LoopStats.cycles), Tone = "Muted" })
             table.insert(rows, { Text = "Last Result", Value = LoopStats.last, Tone = "Muted" })
@@ -2776,7 +2785,16 @@ local function BuildHubUI()
     })
 
     LoopGroup:AddDropdown({
-        Name     = "Resep Rotasi 1",
+        Name     = "Mode Menu",
+        Flag     = "PT_LoopMode",
+        Values   = {"1 Menu", "Rotasi 2 Menu"},
+        Default  = S.LoopMode,
+        Multi    = false,
+        Callback = function(v) S.LoopMode = FirstValue(v) end,
+    })
+
+    LoopGroup:AddDropdown({
+        Name     = "Resep 1 (Menu Aktif)",
         Flag     = "PT_LoopRecipe",
         Values   = RecipeNames,
         Default  = S.LoopRecipe,
@@ -2785,7 +2803,7 @@ local function BuildHubUI()
     })
 
     LoopGroup:AddSlider({
-        Name     = "Batch Resep 1",
+        Name     = "Batch Menu 1",
         Flag     = "PT_LoopBatches",
         Min      = 1,
         Max      = 10,
@@ -2795,7 +2813,7 @@ local function BuildHubUI()
     })
 
     LoopGroup:AddDropdown({
-        Name     = "Resep Rotasi 2",
+        Name     = "Resep 2 (Rotasi Saja)",
         Flag     = "PT_LoopRecipe2",
         Values   = RecipeNames,
         Default  = S.LoopRecipe2,
@@ -2804,7 +2822,7 @@ local function BuildHubUI()
     })
 
     LoopGroup:AddSlider({
-        Name     = "Batch Resep 2",
+        Name     = "Batch Menu 2 (Rotasi Saja)",
         Flag     = "PT_LoopBatches2",
         Min      = 1,
         Max      = 10,
