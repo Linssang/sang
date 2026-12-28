@@ -3389,7 +3389,6 @@ local function BuildHubUI()
         ["Dataran Bunga"] = "Wisata", ["Dataran Sayur"] = "Wisata",
     }
     local areaGroups = {
-        {Key = "Wisata",    Name = "Wisata Aman +30%"},
         {Key = "Kampung",   Name = "Kampung Aman +12%"},
         {Key = "Lingkar",   Name = "Lingkar Aman +8%"},
         {Key = "Perumahan", Name = "Perumahan Aman +5%"},
@@ -3403,6 +3402,46 @@ local function BuildHubUI()
         streetsByArea[key] = streetsByArea[key] or {}
         table.insert(streetsByArea[key], place)
     end
+    -- Wisata areas are not StreetZones (that is why they were missing):
+    -- positions come from WilayahMap region centres in the newest data,
+    -- Puncak Sari/Pantai Selatan from Andre's marked points. Ground
+    -- height is raycast at click time; unstreamed ground falls back to
+    -- Y=30 and the character drops in.
+    local wisataPlaces = {
+        {Name = "Puncak Sari", X = 984.33, Z = 1000.57},
+        {Name = "Pantai Selatan", X = -63.79, Z = 1602.09},
+        {Name = "Kebun Teh Puncak", X = -440, Z = -1600},
+        {Name = "Kawah Biru", X = 1440, Z = -1960},
+        {Name = "Ngarai Merah", X = -2000, Z = -320},
+        {Name = "Bukit Karst", X = -1760, Z = -1240},
+        {Name = "Bukit Savana", X = 1840, Z = -720},
+        {Name = "Terasering Selatan", X = -1280, Z = 1520},
+        {Name = "Hutan Pinus", X = -640, Z = -1080},
+        {Name = "Padang Merah", X = -1120, Z = -720},
+        {Name = "Dataran Bunga", X = 1080, Z = -440},
+        {Name = "Dataran Sayur", X = -1200, Z = 440},
+    }
+    local wisataBox = SubTabArea:AddDependencyGroupbox({
+        Name        = "Wisata Aman +30%",
+        Icon        = "lucide:mountain",
+        Collapsible = true,
+        Collapsed   = false,
+    })
+    for _, spot in ipairs(wisataPlaces) do
+        wisataBox:AddButton({
+            Name = spot.Name,
+            Callback = function()
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                local char = LP.Character
+                params.FilterDescendantsInstances = char and {char} or {}
+                local hit = Workspace:Raycast(Vector3.new(spot.X, 500, spot.Z), Vector3.new(0, -1000, 0), params)
+                local y = hit and (hit.Position.Y + 3) or 30
+                teleportButton({Name = spot.Name, Position = function() return Vector3.new(spot.X, y, spot.Z) end})
+            end,
+        })
+    end
+
     for _, group in ipairs(areaGroups) do
         local list = streetsByArea[group.Key]
         if list and #list > 0 then
