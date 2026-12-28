@@ -2954,8 +2954,9 @@ local function BuildHubUI()
 
 
     local SubTabBuy = BuyTabbox:AddTab({ Name = "Mode Resep", Icon = "lucide:shopping-cart" })
+    local SubTabBuyInfo = BuyTabbox:AddTab({ Name = "Kebutuhan", Icon = "lucide:list" })
 
-    SubTabBuy:AddStatusList({
+    SubTabBuyInfo:AddStatusList({
         Name       = "Kebutuhan Bahan",
         UpdateRate = 1,
         ShowColon  = true,
