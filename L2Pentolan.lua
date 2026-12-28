@@ -1891,6 +1891,18 @@ local LoopCartExpected = false -- cart was parked at the selling place
 local LoopCartPlace = nil
 local LoopSyncing = false
 local LoopPlaceCache = {} -- place name -> Vector3, filled when streamed
+local LoopSavedPos = nil -- Andre's own selling spot (Save Posisi)
+local function loadSavedLoopPos()
+    if LoopSavedPos then return LoopSavedPos end
+    if readfile and isfile and isfile("L2Pentolan_PosisiJualan.txt") then
+        local ok, text = pcall(readfile, "L2Pentolan_PosisiJualan.txt")
+        if ok and text then
+            local x, y, z = text:match("([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)")
+            if x then LoopSavedPos = Vector3.new(tonumber(x), tonumber(y), tonumber(z)) end
+        end
+    end
+    return LoopSavedPos
+end
 
 local function setServeToggle(value)
     S.AutoServe = value
@@ -1966,7 +1978,7 @@ local function loopPlaceNames()
     if #lapak == 0 then
         for i = 1, 12 do lapak[#lapak + 1] = "Lapak " .. tostring(i) end
     end
-    local names = {}
+    local names = {"Posisi Saya (Save)"}
     for _, name in ipairs(legal) do names[#names + 1] = name end
     for _, name in ipairs(patroli) do names[#names + 1] = name end
     for _, name in ipairs(lapak) do names[#names + 1] = name end
@@ -1975,6 +1987,10 @@ end
 
 local function resolveLoopPlace()
     local name = tostring(S.LoopPlace or ""):gsub(" %(Patroli%)$", "")
+    if name == "Posisi Saya (Save)" then
+        local saved = loadSavedLoopPos()
+        return saved, saved and "Posisi Saya" or nil
+    end
     local world = Workspace:FindFirstChild("World")
     local lapakNumber = name:match("^Lapak (%d+)$")
     if lapakNumber then
@@ -2092,7 +2108,7 @@ end
 local function goToSellingPlace(gen, forceBring)
     local position, kind = resolveLoopPlace()
     if not position then
-        stopLoop("Tempat jualan " .. tostring(S.LoopPlace) .. " tidak ketemu (area belum ter-render, buka Teleport sekali di dekat sana lalu nyalakan lagi)", true)
+        stopLoop(S.LoopPlace == "Posisi Saya (Save)" and "Posisi jualan belum di-save: berdiri di tempat jualanmu, tekan Save Posisi Sekarang, lalu nyalakan loop lagi" or ("Tempat jualan " .. tostring(S.LoopPlace) .. " tidak ketemu (area belum ter-render, buka Teleport sekali di dekat sana lalu nyalakan lagi)"), true)
         return false
     end
     local cart = cartData()
@@ -2747,7 +2763,8 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
             local rows = {}
             table.insert(rows, { Text = "Fase", Value = LoopStats.phase, Tone = S.AutoLoop and "Success" or "Muted" })
             table.insert(rows, { Text = "Status", Value = LoopStats.status, Tone = "Muted" })
-            table.insert(rows, { Text = "Tempat Jualan", Value = S.LoopPlace, Tone = "Accent" })
+            local savedPos = loadSavedLoopPos()
+            table.insert(rows, { Text = "Tempat Jualan", Value = S.LoopPlace .. (S.LoopPlace == "Posisi Saya (Save)" and (savedPos and string.format(" (%.0f, %.0f, %.0f)", savedPos.X, savedPos.Y, savedPos.Z) or " (belum di-save)") or ""), Tone = "Accent" })
             local recipe1 = loopEntry(1)
             local recipe2 = loopEntry(2)
             table.insert(rows, { Text = "Rotasi 1", Value = S.LoopRecipe .. " (" .. loopTags(recipe1) .. ") x" .. tostring(S.LoopBatches) .. " batch (hasil " .. tostring((recipe1 and recipe1.OutputQuantity or 0) * S.LoopBatches) .. ")", Tone = LoopStats.active == 1 and "Success" or "Muted" })
@@ -2783,6 +2800,22 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
         Default  = S.LoopPlace,
         Multi    = false,
         Callback = function(v) S.LoopPlace = FirstValue(v) end,
+    })
+
+    LoopGroup:AddButton({
+        Name = "Save Posisi Sekarang (Tempat Jualan Saya)",
+        Callback = function()
+            local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+            if not root then notify("Auto Loop", "Karakter tidak ketemu") return end
+            LoopSavedPos = root.Position
+            if writefile then
+                pcall(writefile, "L2Pentolan_PosisiJualan.txt",
+                    string.format("%.2f,%.2f,%.2f", root.Position.X, root.Position.Y, root.Position.Z))
+            end
+            S.LoopPlace = "Posisi Saya (Save)"
+            logHist("LOOP", string.format("Posisi jualan di-save: (%.1f, %.1f, %.1f)", root.Position.X, root.Position.Y, root.Position.Z))
+            notify("Auto Loop", string.format("Posisi jualan tersimpan (%.0f, %.0f, %.0f). Tempat Jualan = Posisi Saya (Save)", root.Position.X, root.Position.Y, root.Position.Z))
+        end,
     })
 
     LoopGroup:AddDropdown({
