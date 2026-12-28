@@ -1424,11 +1424,39 @@ end
 -- Spots marked by Andre with TitikPosisi (pos + facing toward water).
 -- Teleport is separate from Auto Memancing (Andre, 2026-12-27):
 -- Auto Memancing fishes where you stand, the Spot menu only teleports.
+-- 6 official spots from FishDefinitions (data baru Andre, 2026-12-28).
+-- Marked Pos/Look (Andre's TitikPosisi) win where we have them; the
+-- rest resolve live from World.Mancing.Zones parts named by spot Id.
 local FishSpots = {
-    {Name = "Kolam Pancing", Pos = Vector3.new(309.26, 4.55, -190.89), Look = Vector3.new(0.90, 0, -0.43)},
-    {Name = "Puncak Sari", Pos = Vector3.new(984.33, 16.05, 1000.57), Look = Vector3.new(0.99, 0, 0.13)},
-    {Name = "Pantai Selatan", Pos = Vector3.new(-63.79, 4.50, 1602.09), Look = Vector3.new(-0.05, 0, 1.00)},
+    {Id = "KolamPancing", Name = "Kolam Pancing", Pos = Vector3.new(309.26, 4.55, -190.89), Look = Vector3.new(0.90, 0, -0.43)},
+    {Id = "LembahKali", Name = "Kali Lembah"},
+    {Id = "KaliSawah", Name = "Kali Sawah"},
+    {Id = "TelagaBiru", Name = "Telaga Biru (Puncak Sari)", Pos = Vector3.new(984.33, 16.05, 1000.57), Look = Vector3.new(0.99, 0, 0.13)},
+    {Id = "PantaiSelatan", Name = "Pantai Selatan", Pos = Vector3.new(-63.79, 4.50, 1602.09), Look = Vector3.new(-0.05, 0, 1.00)},
+    {Id = "KarangSelatan", Name = "Karang Selatan"},
 }
+
+-- Stand at the zone edge nearest the character, facing the zone
+-- centre (the water), so Cast 18 studs ahead lands inside the zone.
+local function fishZoneStand(spot, root)
+    local world = Workspace:FindFirstChild("World")
+    local mancing = world and world:FindFirstChild("Mancing")
+    local zones = mancing and mancing:FindFirstChild("Zones")
+    local zone = zones and zones:FindFirstChild(spot.Id)
+    if not zone or not zone:IsA("BasePart") then return nil, nil end
+    local localPos = zone.CFrame:PointToObjectSpace(root.Position)
+    local edgeLocal = Vector3.new(
+        math.clamp(localPos.X, -zone.Size.X / 2, zone.Size.X / 2),
+        0,
+        math.clamp(localPos.Z, -zone.Size.Z / 2, zone.Size.Z / 2))
+    local edge = zone.CFrame:PointToWorldSpace(edgeLocal)
+    local center = zone.Position
+    local toCenter = Vector3.new(center.X - edge.X, 0, center.Z - edge.Z)
+    local look = toCenter.Magnitude > 0.1 and toCenter.Unit or Vector3.new(0, 0, -1)
+    local waterY = zone:GetAttribute("WaterY") or center.Y
+    local stand = Vector3.new(edge.X, waterY, edge.Z) + look * 2
+    return stand, look
+end
 local FishSpotNames = {}
 for _, spot in ipairs(FishSpots) do FishSpotNames[#FishSpotNames + 1] = spot.Name end
 local FishToggleObj = nil
@@ -1444,10 +1472,20 @@ local function teleportToFishSpot()
     end
     for _, spot in ipairs(FishSpots) do
         if spot.Name == S.FishSpot then
-            root.CFrame = CFrame.new(spot.Pos + Vector3.new(0, 2, 0), spot.Pos + spot.Look)
+            local pos, look = spot.Pos, spot.Look
+            if not pos then
+                pos, look = fishZoneStand(spot, root)
+            end
+            if not pos then
+                FishStats.last = "Zona spot " .. spot.Name .. " tidak ketemu di World.Mancing.Zones"
+                logHist("FISH", FishStats.last)
+                notify("Fishing", FishStats.last)
+                return
+            end
+            root.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0), pos + look)
             FishStats.status = "Teleport ke " .. spot.Name
             FishStats.last = "Di spot " .. spot.Name .. ", nyalakan Auto Memancing"
-            logHist("FISH", "Teleport ke spot " .. spot.Name)
+            logHist("FISH", string.format("Teleport ke spot %s (%.1f, %.1f, %.1f)", spot.Name, pos.X, pos.Y, pos.Z))
             notify("Fishing", FishStats.last)
             return
         end
