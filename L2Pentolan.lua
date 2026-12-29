@@ -536,7 +536,7 @@ end
 
 -- Direct CFrame teleport, exactly like the Lapak/Streets buttons.
 -- Returns (teleported, cartBrought); cartBrought is nil when bringCart is off.
-local function teleportTo(position, bringCart)
+local function teleportTo(position, bringCart, look)
     local root = rootPart()
     if not root or not position then return false, nil end
     local cartBrought = nil
@@ -545,7 +545,7 @@ local function teleportTo(position, bringCart)
         root = rootPart()
         if not root then return false, cartBrought end
     end
-    root.CFrame = CFrame.new(position, position + root.CFrame.LookVector)
+    root.CFrame = CFrame.new(position, position + (look or root.CFrame.LookVector))
     task.wait(0.2)
     return true, cartBrought
 end
@@ -2614,7 +2614,7 @@ local function startLogic()
 end
 
 local function BuildHubUI()
-print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch total")
+print("[L2Pentolan] versi 2026-12-29 Titik Wisata dari catatan Andre")
     local DashboardTab = Window:CreateHomeTab({
         Name = "Dashboard",
         Title = "Dashboard",
@@ -3048,7 +3048,7 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
     })
 
     SauceGroup:AddSlider({
-        Name     = "Batches Per Cook",
+        Name     = "Jumlah Batch Saus (total dimasak)",
         Flag     = "PT_SauceBatches",
         Min      = 1,
         Max      = 10,
@@ -3356,7 +3356,7 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
             return
         end
         logHist("TELEPORT", string.format("Ke %s (%.1f, %.1f, %.1f) bawaGerobak=%s", place.Name, position.X, position.Y, position.Z, tostring(S.TeleportBringCart)))
-        local ok, cartBrought = teleportTo(position, S.TeleportBringCart)
+        local ok, cartBrought = teleportTo(position, S.TeleportBringCart, place.Look)
         if not ok then
             notify("Teleport", "Teleport to " .. place.Name .. " failed")
         elseif S.TeleportBringCart and not cartBrought then
@@ -3440,24 +3440,25 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
         streetsByArea[key] = streetsByArea[key] or {}
         table.insert(streetsByArea[key], place)
     end
-    -- Wisata areas are not StreetZones (that is why they were missing):
-    -- positions come from WilayahMap region centres in the newest data,
-    -- Puncak Sari/Pantai Selatan from Andre's marked points. Ground
-    -- height is raycast at click time; unstreamed ground falls back to
-    -- Y=30 and the character drops in.
+    -- Wisata areas are not StreetZones (that is why they were missing).
+    -- Exact stand points + facing recorded by Andre in game
+    -- (Pentolan_TitikTeleport_Log.txt, 2026-12-29), replacing the old
+    -- WilayahMap region-centre guesses. Note: Andre's log labelled
+    -- point 12 "Dataran Bunga" twice; its coordinates sit on the
+    -- Dataran Sayur centre, so it is stored as Dataran Sayur.
     local wisataPlaces = {
-        {Name = "Puncak Sari", X = 984.33, Z = 1000.57},
-        {Name = "Pantai Selatan", X = -63.79, Z = 1602.09},
-        {Name = "Kebun Teh Puncak", X = -440, Z = -1600},
-        {Name = "Kawah Biru", X = 1440, Z = -1960},
-        {Name = "Ngarai Merah", X = -2000, Z = -320},
-        {Name = "Bukit Karst", X = -1760, Z = -1240},
-        {Name = "Bukit Savana", X = 1840, Z = -720},
-        {Name = "Terasering Selatan", X = -1280, Z = 1520},
-        {Name = "Hutan Pinus", X = -640, Z = -1080},
-        {Name = "Padang Merah", X = -1120, Z = -720},
-        {Name = "Dataran Bunga", X = 1080, Z = -440},
-        {Name = "Dataran Sayur", X = -1200, Z = 440},
+        {Name = "Puncak Sari", Pos = Vector3.new(1208.73, 63.35, 1090.48), Look = Vector3.new(1.00, 0, -0.02)},
+        {Name = "Pantai Selatan", Pos = Vector3.new(-68.82, 3.50, 1454.96), Look = Vector3.new(-0.02, 0, 1.00)},
+        {Name = "Kebun Teh Puncak", Pos = Vector3.new(-351.60, 95.32, -1563.41), Look = Vector3.new(-0.10, 0, -1.00)},
+        {Name = "Kawah Biru", Pos = Vector3.new(1169.19, 133.30, -1548.62), Look = Vector3.new(-0.12, 0, 0.99)},
+        {Name = "Ngarai Merah", Pos = Vector3.new(-1736.23, 33.30, -468.53), Look = Vector3.new(0.93, 0, -0.37)},
+        {Name = "Bukit Karst", Pos = Vector3.new(-1581.72, 65.32, -1434.81), Look = Vector3.new(-0.98, 0, -0.19)},
+        {Name = "Bukit Savana", Pos = Vector3.new(1835.68, 67.32, -515.40), Look = Vector3.new(-0.99, 0, -0.14)},
+        {Name = "Terasering Selatan", Pos = Vector3.new(-1208.71, 39.30, 1462.93), Look = Vector3.new(0.02, 0, 1.00)},
+        {Name = "Hutan Pinus", Pos = Vector3.new(-691.92, 23.30, -1080.54), Look = Vector3.new(-0.02, 0, 1.00)},
+        {Name = "Padang Merah", Pos = Vector3.new(-1129.74, 19.32, -721.26), Look = Vector3.new(0.91, 0, 0.41)},
+        {Name = "Dataran Bunga", Pos = Vector3.new(1036.76, 33.30, -516.95), Look = Vector3.new(-0.91, 0, -0.42)},
+        {Name = "Dataran Sayur", Pos = Vector3.new(-1199.65, 15.32, 437.47), Look = Vector3.new(0.98, 0, -0.22)},
     }
     local wisataBox = SubTabArea:AddDependencyGroupbox({
         Name        = "Wisata Aman +30%",
@@ -3469,13 +3470,8 @@ print("[L2Pentolan] versi 2026-12-28 Area Wisata + Mode 1 Menu + Jumlah Batch to
         wisataBox:AddButton({
             Name = spot.Name,
             Callback = function()
-                local params = RaycastParams.new()
-                params.FilterType = Enum.RaycastFilterType.Exclude
-                local char = LP.Character
-                params.FilterDescendantsInstances = char and {char} or {}
-                local hit = Workspace:Raycast(Vector3.new(spot.X, 500, spot.Z), Vector3.new(0, -1000, 0), params)
-                local y = hit and (hit.Position.Y + 3) or 30
-                teleportButton({Name = spot.Name, Position = function() return Vector3.new(spot.X, y, spot.Z) end})
+                teleportButton({Name = spot.Name, Look = spot.Look,
+                    Position = function() return spot.Pos end})
             end,
         })
     end
