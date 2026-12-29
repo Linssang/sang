@@ -1,5 +1,5 @@
 -- ============================================================
--- L2 ROBURBIA v1.1 (2026-12-29)
+-- L2 ROBURBIA v1.2 (2026-12-29)
 -- Semua fitur JUSTIPLAY ditulis ulang jadi script sendiri,
 -- UI memakai pola L2Pentolan (library lifeorlose yang sama),
 -- tanpa logic Pentolan. Log lengkap di Roburbia_LogHistory.txt.
@@ -21,7 +21,7 @@ local ContextActionService = game:GetService("ContextActionService")
 while not Players.LocalPlayer do task.wait() end
 local LP = Players.LocalPlayer
 
-local VERSION = "2026-12-29 v1.1"
+local VERSION = "2026-12-29 v1.2"
 print("[L2Roburbia] versi " .. VERSION)
 
 local Env = (type(getgenv) == "function" and getgenv()) or _G
@@ -333,15 +333,15 @@ local function ensureJobShift(jobId, checkFn)
 end
 
 -- ============================ WEBHOOK (diisi fragment E) ============================
-local WebhookEmit, WebhookToggle = nil, nil
+local FragmentEnvRef = {}
 local function webhookEmit(event, title, desc, fields, color, dedupeKey, cooldown)
-    if type(WebhookEmit) == "function" then
-        pcall(WebhookEmit, event, title, desc, fields, color, dedupeKey, cooldown)
+    if type(FragmentEnvRef.WebhookEmit) == "function" then
+        pcall(FragmentEnvRef.WebhookEmit, event, title, desc, fields, color, dedupeKey, cooldown)
     end
 end
 local function webhookToggle(key, label, isOn, reason)
-    if type(WebhookToggle) == "function" then
-        pcall(WebhookToggle, key, label, isOn, reason)
+    if type(FragmentEnvRef.WebhookToggle) == "function" then
+        pcall(FragmentEnvRef.WebhookToggle, key, label, isOn, reason)
     end
 end
 
@@ -731,8 +731,62 @@ local function unloadAll()
 end
 Env.__L2RoburbiaUnload = unloadAll
 
--- ===== FRAGMENT A delivery+fishing (do/end: local keluar scope) =====
-do
+-- ============================ FRAGMENT LOADER ============================
+-- Tiap kelompok fitur di-compile sebagai chunk terpisah (loadstring sendiri)
+-- supaya batas 200 local aktif Luau tidak terlampaui oleh satu file besar.
+-- Nama core dibagikan lewat environment chunk.
+local FragmentEnv = FragmentEnvRef
+local CoreAPI = {
+    Players = Players, RS = RS, Workspace = Workspace,
+    CollectionService = CollectionService, HttpService = HttpService,
+    TweenService = TweenService, PathfindingService = PathfindingService,
+    RunService = RunService, UserInputService = UserInputService,
+    ContextActionService = ContextActionService,
+    LP = LP, Env = Env, IsRoburbia = IsRoburbia, S = S, Session = Session,
+    logHist = logHist, notify = notify, setLast = setLast, setStage = setStage,
+    char = char, root = root, hum = hum, attr = attr, lpAttr = lpAttr,
+    balance = balance, jobShift = jobShift, jobTasks = jobTasks,
+    jobEarnings = jobEarnings, needPct = needPct, skillLevel = skillLevel,
+    skillXP = skillXP, waitUntil = waitUntil, findPath = findPath,
+    teleportCF = teleportCF, snapTo = snapTo, facePos = facePos,
+    walkNear = walkNear, invokeJobRequest = invokeJobRequest,
+    ensureJobShift = ensureJobShift, clockOutJob = clockOutJob,
+    registerFeature = registerFeature, featureEnabled = featureEnabled,
+    aliveCheck = aliveCheck, syncToggle = syncToggle,
+    enableFeature = enableFeature, webhookEmit = webhookEmit,
+    webhookToggle = webhookToggle,
+}
+setmetatable(FragmentEnv, {
+    __index = function(_, key)
+        local v = CoreAPI[key]
+        if v ~= nil then return v end
+        v = _G[key]
+        if v ~= nil then return v end
+        return Env[key]
+    end,
+})
+
+local function runFragment(name, source)
+    local fn, err = loadstring(source, "L2Roburbia/" .. name)
+    if not fn then
+        warn("[L2Roburbia] Fragment " .. name .. " gagal compile: " .. tostring(err))
+        logHist("SYSTEM", "FAIL fragment " .. name .. " compile: " .. tostring(err))
+        return false
+    end
+    if setfenv then
+        pcall(setfenv, fn, FragmentEnv)
+    end
+    local ok, runErr = pcall(fn)
+    if not ok then
+        warn("[L2Roburbia] Fragment " .. name .. " error: " .. tostring(runErr))
+        logHist("SYSTEM", "FAIL fragment " .. name .. " runtime: " .. tostring(runErr))
+        return false
+    end
+    logHist("SYSTEM", "Fragment " .. name .. " loaded")
+    return true
+end
+
+runFragment("a_delivery_fishing", [===[
 -- ============================================================
 -- Fragment A: Delivery + Fishing (L2Roburbia)
 -- Ditulis sendiri mengikuti spec fungsional JUSTIPLAY Roburbia
@@ -2016,10 +2070,9 @@ registerFeature("autoFish", {
     end,
 })
 
-end
+]===])
 
--- ===== FRAGMENT B diner+florist+toymaker (do/end: local keluar scope) =====
-do
+runFragment("b_diner_florist_toymaker", [===[
 -- ============================================================
 -- Fragment B: Diner Cook + Florist + Toymaker (L2Roburbia)
 -- Ditulis sendiri dari spec fungsional JUSTIPLAY Roburbia.
@@ -4025,10 +4078,9 @@ registerFeature("autoToymaker", {
     end,
 })
 
-end
+]===])
 
--- ===== FRAGMENT C market (do/end: local keluar scope) =====
-do
+runFragment("c_market_paint", [===[
 -- ============================================================
 -- Fragment C: Market + Painting (L2Roburbia)
 -- Ditulis sendiri dari spec fungsional market_paint.md.
@@ -6111,12 +6163,6 @@ registerFeature("autoMarket", {
     end,
 })
 
-end
-
--- ===== FRAGMENT C paint (do/end: local keluar scope) =====
-do
-local mktNow = os.clock
-
 -- ============================ PAINT: STATE ============================
 local paintCfg = nil        -- PaintingConfig
 local paintMenu = nil       -- PaintingMenu (Is)
@@ -6825,10 +6871,9 @@ registerFeature("autoPaint", {
     end,
 })
 
-end
+]===])
 
--- ===== FRAGMENT D recover+skills (do/end: local keluar scope) =====
-do
+runFragment("d_recover_skills", [===[
 -- ============================================================
 -- Fragment D: Recover / Anti-Faint / Self-Care + Skills
 -- Ditulis sendiri dari spec perilaku; kontrak remote/attribute
@@ -9194,10 +9239,9 @@ registerFeature("autoSkills", {
     end,
 })
 
-end
+]===])
 
--- ===== FRAGMENT E childcare+esp+webhook (do/end: local keluar scope) =====
-do
+runFragment("e_childcare_esp_webhook", [===[
 -- ============================================================
 -- Fragment E: ChildCare + ESP + Webhook (L2Roburbia)
 -- Ditulis sendiri mengikuti spec fungsional JUSTIPLAY Roburbia
@@ -11081,7 +11125,7 @@ logHist("ESP", "ESP siap (friends/npcs/players/babies)")
 logHist("WEBHOOK", "Webhook siap, enabled=" .. tostring(S.webhookEnabled == true)
     .. " urlFile=" .. WEBHOOK_URL_FILE)
 
-end
+]===])
 
 
 -- ============================ UI BUILDER ============================
@@ -11418,4 +11462,4 @@ logHist("SYSTEM", "Loaded versi " .. VERSION .. " | Roburbia=" .. tostring(IsRob
 if not IsRoburbia then
     logHist("SYSTEM", "WARN bukan Roburbia, fitur akan ditolak")
 end
-notify("L2 HUB Roburbia", "v1.1 loaded. Semua fitur siap dites")
+notify("L2 HUB Roburbia", "v1.2 loaded. Semua fitur siap dites")
