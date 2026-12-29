@@ -1,5 +1,5 @@
 -- ============================================================
--- L2 ROBURBIA v1.0 (2026-12-29)
+-- L2 ROBURBIA v1.1 (2026-12-29)
 -- Semua fitur JUSTIPLAY ditulis ulang jadi script sendiri,
 -- UI memakai pola L2Pentolan (library lifeorlose yang sama),
 -- tanpa logic Pentolan. Log lengkap di Roburbia_LogHistory.txt.
@@ -21,7 +21,7 @@ local ContextActionService = game:GetService("ContextActionService")
 while not Players.LocalPlayer do task.wait() end
 local LP = Players.LocalPlayer
 
-local VERSION = "2026-12-29 v1.0"
+local VERSION = "2026-12-29 v1.1"
 print("[L2Roburbia] versi " .. VERSION)
 
 local Env = (type(getgenv) == "function" and getgenv()) or _G
@@ -730,6 +730,9 @@ local function unloadAll()
     pcall(function() Window:Close() end)
 end
 Env.__L2RoburbiaUnload = unloadAll
+
+-- ===== FRAGMENT A delivery+fishing (do/end: local keluar scope) =====
+do
 -- ============================================================
 -- Fragment A: Delivery + Fishing (L2Roburbia)
 -- Ditulis sendiri mengikuti spec fungsional JUSTIPLAY Roburbia
@@ -2012,6 +2015,11 @@ registerFeature("autoFish", {
         task.spawn(dfResolveFishEvent)
     end,
 })
+
+end
+
+-- ===== FRAGMENT B diner+florist+toymaker (do/end: local keluar scope) =====
+do
 -- ============================================================
 -- Fragment B: Diner Cook + Florist + Toymaker (L2Roburbia)
 -- Ditulis sendiri dari spec fungsional JUSTIPLAY Roburbia.
@@ -4016,6 +4024,11 @@ registerFeature("autoToymaker", {
         logHist("TOY", "stop reason=" .. tostring(reason))
     end,
 })
+
+end
+
+-- ===== FRAGMENT C market (do/end: local keluar scope) =====
+do
 -- ============================================================
 -- Fragment C: Market + Painting (L2Roburbia)
 -- Ditulis sendiri dari spec fungsional market_paint.md.
@@ -6098,6 +6111,12 @@ registerFeature("autoMarket", {
     end,
 })
 
+end
+
+-- ===== FRAGMENT C paint (do/end: local keluar scope) =====
+do
+local mktNow = os.clock
+
 -- ============================ PAINT: STATE ============================
 local paintCfg = nil        -- PaintingConfig
 local paintMenu = nil       -- PaintingMenu (Is)
@@ -6805,6 +6824,11 @@ registerFeature("autoPaint", {
         logHist("PAINT", "stop reason=" .. tostring(reason))
     end,
 })
+
+end
+
+-- ===== FRAGMENT D recover+skills (do/end: local keluar scope) =====
+do
 -- ============================================================
 -- Fragment D: Recover / Anti-Faint / Self-Care + Skills
 -- Ditulis sendiri dari spec perilaku; kontrak remote/attribute
@@ -9169,6 +9193,11 @@ registerFeature("autoSkills", {
         logHist("SKILL", "Auto Skill Up OFF" .. (reason and (" (" .. tostring(reason) .. ")") or ""))
     end,
 })
+
+end
+
+-- ===== FRAGMENT E childcare+esp+webhook (do/end: local keluar scope) =====
+do
 -- ============================================================
 -- Fragment E: ChildCare + ESP + Webhook (L2Roburbia)
 -- Ditulis sendiri mengikuti spec fungsional JUSTIPLAY Roburbia
@@ -11052,6 +11081,9 @@ logHist("ESP", "ESP siap (friends/npcs/players/babies)")
 logHist("WEBHOOK", "Webhook siap, enabled=" .. tostring(S.webhookEnabled == true)
     .. " urlFile=" .. WEBHOOK_URL_FILE)
 
+end
+
+
 -- ============================ UI BUILDER ============================
 local UiBuiltAt = os.clock()
 local function FirstValue(selected)
@@ -11386,4 +11418,4 @@ logHist("SYSTEM", "Loaded versi " .. VERSION .. " | Roburbia=" .. tostring(IsRob
 if not IsRoburbia then
     logHist("SYSTEM", "WARN bukan Roburbia, fitur akan ditolak")
 end
-notify("L2 HUB Roburbia", "v1.0 loaded. Semua fitur siap dites")
+notify("L2 HUB Roburbia", "v1.1 loaded. Semua fitur siap dites")
