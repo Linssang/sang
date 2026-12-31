@@ -2615,7 +2615,7 @@ local function startLogic()
 end
 
 -- Streamer / Stream Mode (Andre, 2026-12-31): client-side only. Replaces
--- every player's Name/DisplayName with "L2" in PlayerGui text, swaps
+-- every player's Name/DisplayName with "L2 Hub" in PlayerGui text, swaps
 -- avatar images containing a UserId for the L2 logo, and hides avatar
 -- ViewportFrames under the logo (shop/menu GUIs exempt for images and
 -- viewports). Originals are restored on disable. It does not hide
@@ -2667,6 +2667,43 @@ function Streamer.IsPlayerAvatarViewport(vp)
     return false
 end
 
+
+-- Pentolan's overhead nametag writes the name in UPPERCASE
+-- (KIRIKIRIKIRI99) on a BillboardGui in Workspace, so replacement must
+-- be case-insensitive and must scan Workspace, not only PlayerGui
+-- (Andre's screenshot + ScanNama log, 2026-12-31).
+function Streamer.ReplaceNames(text)
+    local out = text
+    for _, plr in ipairs(Players:GetPlayers()) do
+        for _, variant in ipairs({plr.Name, plr.DisplayName}) do
+            if variant and variant ~= "" then
+                local lowerOut = string.lower(out)
+                local lowerVar = string.lower(variant)
+                local start = 1
+                while true do
+                    local a, b = string.find(lowerOut, lowerVar, start, true)
+                    if not a then break end
+                    out = string.sub(out, 1, a - 1) .. "L2 Hub" .. string.sub(out, b + 1)
+                    lowerOut = string.lower(out)
+                    start = a + 6
+                end
+            end
+        end
+    end
+    return out
+end
+
+function Streamer.InBillboardOrSurface(obj)
+    local curr = obj
+    while curr and curr ~= Workspace do
+        if curr:IsA("BillboardGui") or curr:IsA("SurfaceGui") then
+            return true
+        end
+        curr = curr.Parent
+    end
+    return false
+end
+
 function Streamer.Enable()
     if Streamer.Enabled and #Streamer.Conns > 0 then return end
     local PlayerGui = LP:FindFirstChild("PlayerGui")
@@ -2678,19 +2715,12 @@ function Streamer.Enable()
             local function updateText()
                 if not Streamer.Enabled then return end
                 local currentText = obj.Text
-                local changed = false
                 if not obj:GetAttribute("OriginalText") then
                     obj:SetAttribute("OriginalText", currentText)
                 end
-                for _, plr in ipairs(Players:GetPlayers()) do
-                    if string.find(currentText, plr.Name, 1, true) or string.find(currentText, plr.DisplayName, 1, true) then
-                        currentText = string.gsub(currentText, plr.Name, "L2")
-                        currentText = string.gsub(currentText, plr.DisplayName, "L2")
-                        changed = true
-                    end
-                end
-                if changed and obj.Text ~= currentText then
-                    obj.Text = currentText
+                local replaced = Streamer.ReplaceNames(currentText)
+                if replaced ~= currentText and obj.Text ~= replaced then
+                    obj.Text = replaced
                 end
             end
             updateText()
@@ -2753,7 +2783,19 @@ function Streamer.Enable()
     table.insert(Streamer.Conns, PlayerGui.DescendantAdded:Connect(function(obj)
         task.defer(function() applySpooferToObj(obj) end)
     end))
-    logHist("SYSTEM", "Stream Mode ON (nama player di PlayerGui diganti L2)")
+    -- Overhead nametags / plot boards live in Workspace as
+    -- BillboardGui/SurfaceGui; only touch text inside those.
+    local function applyWorkspaceObj(obj)
+        if (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox"))
+            and Streamer.InBillboardOrSurface(obj) then
+            applySpooferToObj(obj)
+        end
+    end
+    for _, obj in ipairs(Workspace:GetDescendants()) do applyWorkspaceObj(obj) end
+    table.insert(Streamer.Conns, Workspace.DescendantAdded:Connect(function(obj)
+        task.defer(function() applyWorkspaceObj(obj) end)
+    end))
+    logHist("SYSTEM", "Stream Mode ON (nama player di GUI + nametag diganti L2 Hub)")
 end
 
 function Streamer.Disable()
@@ -2764,8 +2806,11 @@ function Streamer.Disable()
     end
     table.clear(Streamer.Conns)
     local PlayerGui = LP:FindFirstChild("PlayerGui")
-    if PlayerGui then
-        for _, obj in ipairs(PlayerGui:GetDescendants()) do
+    local roots = {}
+    if PlayerGui then table.insert(roots, PlayerGui) end
+    table.insert(roots, Workspace)
+    for _, root in ipairs(roots) do
+        for _, obj in ipairs(root:GetDescendants()) do
             if obj.Name == "L2SpoofLogo" then
                 obj:Destroy()
             elseif obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
@@ -2802,7 +2847,7 @@ function Streamer.Set(v)
 end
 
 local function BuildHubUI()
-print("[L2Pentolan] versi 2026-12-31 Streamer + Settings di bawah")
+print("[L2Pentolan] versi 2026-12-31 Streamer nametag + Settings di bawah")
     local DashboardTab = Window:CreateHomeTab({
         Name = "Dashboard",
         Title = "Dashboard",
