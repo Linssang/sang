@@ -79,6 +79,7 @@ local S = {
     LoopBatches = 3,
     LoopRecipe2 = "Bakso Kuah",
     LoopBatches2 = 2,
+    StreamMode = false,
 }
 
 
@@ -2613,8 +2614,195 @@ local function startLogic()
     end)
 end
 
+-- Streamer / Stream Mode (Andre, 2026-12-31): client-side only. Replaces
+-- every player's Name/DisplayName with "L2" in PlayerGui text, swaps
+-- avatar images containing a UserId for the L2 logo, and hides avatar
+-- ViewportFrames under the logo (shop/menu GUIs exempt for images and
+-- viewports). Originals are restored on disable. It does not hide
+-- overhead nametags, Roblox CoreGui leaderboard/chat, or names on other
+-- players' screens. Kept in one table so it adds a single top-level
+-- local against Luau's 200 active-local limit.
+local Streamer = {Enabled = false, Conns = {}, Logo = "rbxassetid://100520548186306"}
+
+function Streamer.IsShopOrMenuGui(obj)
+    local curr = obj
+    while curr and curr ~= LP:FindFirstChild("PlayerGui") do
+        local n = string.lower(curr.Name)
+        if string.find(n, "shop") or string.find(n, "store") or string.find(n, "inventory") or string.find(n, "crate") or string.find(n, "skin") or string.find(n, "killer") or string.find(n, "emote") or string.find(n, "perk") or string.find(n, "menu") or string.find(n, "customization") or string.find(n, "catalog") then
+            return true
+        end
+        curr = curr.Parent
+    end
+    return false
+end
+
+function Streamer.IsPlayerAvatarViewport(vp)
+    if Streamer.IsShopOrMenuGui(vp) then return false end
+    local absPos = vp.AbsolutePosition
+    if absPos.X <= 400 and absPos.Y <= 350 then
+        return true
+    end
+    for _, desc in ipairs(vp:GetDescendants()) do
+        if desc:IsA("Model") or desc:IsA("Humanoid") then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if desc.Name == plr.Name or desc.Name == plr.DisplayName then
+                    return true
+                end
+            end
+        end
+    end
+    local parent = vp.Parent
+    if parent then
+        for _, sib in ipairs(parent:GetDescendants()) do
+            if sib:IsA("TextLabel") then
+                local orig = sib:GetAttribute("OriginalText") or sib.Text
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if string.find(orig, plr.Name, 1, true) or string.find(orig, plr.DisplayName, 1, true) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function Streamer.Enable()
+    if Streamer.Enabled and #Streamer.Conns > 0 then return end
+    local PlayerGui = LP:FindFirstChild("PlayerGui")
+    if not PlayerGui then return end
+    Streamer.Enabled = true
+
+    local function applySpooferToObj(obj)
+        if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+            local function updateText()
+                if not Streamer.Enabled then return end
+                local currentText = obj.Text
+                local changed = false
+                if not obj:GetAttribute("OriginalText") then
+                    obj:SetAttribute("OriginalText", currentText)
+                end
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if string.find(currentText, plr.Name, 1, true) or string.find(currentText, plr.DisplayName, 1, true) then
+                        currentText = string.gsub(currentText, plr.Name, "L2")
+                        currentText = string.gsub(currentText, plr.DisplayName, "L2")
+                        changed = true
+                    end
+                end
+                if changed and obj.Text ~= currentText then
+                    obj.Text = currentText
+                end
+            end
+            updateText()
+            table.insert(Streamer.Conns, obj:GetPropertyChangedSignal("Text"):Connect(updateText))
+        elseif (obj:IsA("ImageLabel") or obj:IsA("ImageButton")) and obj.Name ~= "L2SpoofLogo" then
+            local function updateImage()
+                if not Streamer.Enabled then return end
+                if Streamer.IsShopOrMenuGui(obj) then return end
+                local currentImg = obj.Image
+                local changed = false
+                if currentImg and currentImg ~= "" and currentImg ~= Streamer.Logo then
+                    for _, plr in ipairs(Players:GetPlayers()) do
+                        if string.find(currentImg, tostring(plr.UserId), 1, true) then
+                            if not obj:GetAttribute("OriginalImage") then
+                                obj:SetAttribute("OriginalImage", currentImg)
+                                obj:SetAttribute("OriginalImageTransparency", obj.ImageTransparency)
+                            end
+                            changed = true
+                            break
+                        end
+                    end
+                end
+                if changed then
+                    obj.Image = Streamer.Logo
+                    obj.ImageTransparency = 0
+                end
+            end
+            updateImage()
+            table.insert(Streamer.Conns, obj:GetPropertyChangedSignal("Image"):Connect(updateImage))
+        elseif obj:IsA("ViewportFrame") then
+            task.defer(function()
+                if not Streamer.Enabled then return end
+                if Streamer.IsPlayerAvatarViewport(obj) then
+                    if obj:GetAttribute("OriginalVisible") == nil then
+                        obj:SetAttribute("OriginalVisible", obj.Visible)
+                    end
+                    obj.Visible = false
+                    local parent = obj.Parent
+                    if parent and not parent:FindFirstChild("L2SpoofLogo") then
+                        local logo = Instance.new("ImageLabel")
+                        logo.Name = "L2SpoofLogo"
+                        logo.Size = obj.Size
+                        logo.Position = obj.Position
+                        logo.AnchorPoint = obj.AnchorPoint
+                        logo.BackgroundTransparency = 1
+                        logo.Image = Streamer.Logo
+                        logo.ImageTransparency = 0
+                        logo.ScaleType = Enum.ScaleType.Fit
+                        logo.ZIndex = obj.ZIndex + 1
+                        local corner = obj:FindFirstChildOfClass("UICorner")
+                        if corner then corner:Clone().Parent = logo end
+                        logo.Parent = parent
+                    end
+                end
+            end)
+        end
+    end
+
+    for _, obj in ipairs(PlayerGui:GetDescendants()) do applySpooferToObj(obj) end
+    table.insert(Streamer.Conns, PlayerGui.DescendantAdded:Connect(function(obj)
+        task.defer(function() applySpooferToObj(obj) end)
+    end))
+    logHist("SYSTEM", "Stream Mode ON (nama player di PlayerGui diganti L2)")
+end
+
+function Streamer.Disable()
+    if not Streamer.Enabled and #Streamer.Conns == 0 then return end
+    Streamer.Enabled = false
+    for _, conn in ipairs(Streamer.Conns) do
+        if conn.Connected then conn:Disconnect() end
+    end
+    table.clear(Streamer.Conns)
+    local PlayerGui = LP:FindFirstChild("PlayerGui")
+    if PlayerGui then
+        for _, obj in ipairs(PlayerGui:GetDescendants()) do
+            if obj.Name == "L2SpoofLogo" then
+                obj:Destroy()
+            elseif obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                local oriText = obj:GetAttribute("OriginalText")
+                if oriText then
+                    obj.Text = oriText
+                    obj:SetAttribute("OriginalText", nil)
+                end
+            elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+                local oriImage = obj:GetAttribute("OriginalImage")
+                local oriTrans = obj:GetAttribute("OriginalImageTransparency")
+                if oriImage then
+                    obj.Image = oriImage
+                    obj:SetAttribute("OriginalImage", nil)
+                end
+                if oriTrans then
+                    obj.ImageTransparency = oriTrans
+                    obj:SetAttribute("OriginalImageTransparency", nil)
+                end
+            elseif obj:IsA("ViewportFrame") then
+                local oriVisible = obj:GetAttribute("OriginalVisible")
+                if oriVisible ~= nil then
+                    obj.Visible = oriVisible
+                    obj:SetAttribute("OriginalVisible", nil)
+                end
+            end
+        end
+    end
+    logHist("SYSTEM", "Stream Mode OFF (tampilan asli dikembalikan)")
+end
+
+function Streamer.Set(v)
+    if v then Streamer.Enable() else Streamer.Disable() end
+end
+
 local function BuildHubUI()
-print("[L2Pentolan] versi 2026-12-29 Titik Wisata dari catatan Andre")
+print("[L2Pentolan] versi 2026-12-31 Streamer + Settings di bawah")
     local DashboardTab = Window:CreateHomeTab({
         Name = "Dashboard",
         Title = "Dashboard",
@@ -2636,6 +2824,10 @@ print("[L2Pentolan] versi 2026-12-29 Titik Wisata dari catatan Andre")
     local FishTabbox = FishTab:AddCenterTabbox("Fishing")
     local TeleportTab = Window:AddTab({ Name = "Teleport", Icon = "lucide:map-pin", Type = "Single" })
     local TeleportTabbox = TeleportTab:AddCenterTabbox("Teleport")
+    local StreamerTab = Window:AddTab({ Name = "Streamer", Icon = "lucide:video", Type = "Single" })
+    local StreamerTabbox = StreamerTab:AddCenterTabbox("Streamer")
+    local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "lucide:settings", Type = "Single" })
+    local SettingsTabbox = SettingsTab:AddCenterTabbox("Settings")
     local SubTabServe = MainTabbox:AddTab({ Name = "Auto Serve", Icon = "lucide:utensils" })
 
     SubTabServe:AddStatusList({
@@ -3211,7 +3403,7 @@ print("[L2Pentolan] versi 2026-12-29 Titik Wisata dari catatan Andre")
         Callback = function(v) S.EscapeBringCart = v end,
     })
 
-    local SubTabSettings = MainTabbox:AddTab({ Name = "Settings", Icon = "lucide:settings" })
+    local SubTabSettings = SettingsTabbox:AddTab({ Name = "Settings", Icon = "lucide:settings" })
 
     local MiscGroup = SubTabSettings:AddDependencyGroupbox({
         Name        = "Misc",
@@ -3540,6 +3732,25 @@ print("[L2Pentolan] versi 2026-12-29 Titik Wisata dari catatan Andre")
             Callback = function() teleportButton(place) end,
         })
     end
+
+    local SubTabStreamer = StreamerTabbox:AddTab({ Name = "Streamer", Icon = "lucide:video" })
+
+    local StreamerGroup = SubTabStreamer:AddDependencyGroupbox({
+        Name        = "Streamer Options",
+        Icon        = "lucide:video",
+        Collapsible = true,
+        Collapsed   = false,
+    })
+
+    StreamerGroup:AddToggle({
+        Name     = "Stream Mode (Hide Nama)",
+        Flag     = "PT_StreamMode",
+        Default  = S.StreamMode,
+        Callback = function(v)
+            S.StreamMode = v
+            Streamer.Set(v)
+        end,
+    })
 
     MiscGroup:AddToggle({
         Name     = "Notifications",
